@@ -1,6 +1,7 @@
 # Capture
 
-A CLI that saves a URL or local PDF as a self-contained archive folder,
+A CLI that saves a URL, a local PDF, or a page saved from a browser as a
+self-contained archive folder,
 holding the content in its most faithful form — a single-file HTML copy for
 web pages, the typeset PDF for papers, archival video for YouTube, Vimeo, and Rumble, a git
 bundle for repos — plus, for anything textual, a markdown conversion with
@@ -106,7 +107,7 @@ means adding a module under `capture/resolvers/` and registering it in
 - **Substack post:** The article from Substack's own API, free of page chrome, plus the complete comment thread — the rendered page serves two comments and lazy-loads the rest. Detected by page signature, so custom domains work.
 - **Wikipedia:** Chrome-free Parsoid HTML from the REST API; dateless by design.
 - **PDF URLs:** Downloaded PDF as the artifact plus Datalab markdown. Content sniffing catches URLs that serve a PDF without `.pdf` in the path.
-- **archive.today:** The curl fetch as the artifact, because archive.today serves browsers a captcha. Frontmatter keeps both the original `url` and the `archive` snapshot.
+- **archive.today:** The curl fetch as the artifact, because archive.today serves browsers a captcha. Frontmatter keeps both the original `url` and the `archive` snapshot. archive.today now captchas curl too; save the snapshot from a browser instead (see Local pages).
 - **everything else:** curl fetch plus browser archive, converted by pandoc.
 
 ## Local PDFs
@@ -120,6 +121,24 @@ capture ./paper.pdf --origin https://publisher.example/paper
 `--origin` supplies provenance: the frontmatter `url`, the domain in the
 folder name, and the dedup identity. Without it the capture files under
 `pdf` with no `url`.
+
+## Local pages
+
+A page only a person gets through, such as an archive.today snapshot
+behind its captcha, can be saved with SingleFile from a real browser and
+ingested as a `.html` file:
+
+```
+capture ./saved.html -o /vault/media/sites
+capture ./saved.html --origin https://www.wsj.com/articles/... -o /vault/media/sites
+```
+
+The saved page is the artifact as it is, a browser archive like any other.
+An archive.today snapshot files under the original page it names: its
+canonical link gives the `url` and the `archive`, and its own header,
+which stamps the viewer's IP address, dates the archiving day, and cuts
+the title at 80 characters, is dropped. Otherwise the identity is the URL
+in SingleFile's header comment, or `--origin`, which always wins.
 
 ## Re-capturing
 
@@ -148,10 +167,16 @@ URL with the snapshot recorded under `archive`.
 
 The flake builds an installed tool (`nix profile install`, `nix run`) whose
 wrapper carries every binary the pipeline shells out to: chromium,
-single-file-cli, pandoc, yt-dlp, ffmpeg, poppler-utils, dprint, git, curl,
-and fish. For development, the devShell (`nix develop` or direnv) provides
-the same set; outside either, the browser archive fails and captures degrade
-to the plain curl fetch.
+single-file-cli, pandoc, ffmpeg, poppler-utils, dprint, git, curl, and fish.
+For development, the devShell (`nix develop` or direnv) provides the same
+set; outside either, the browser archive fails and captures degrade to the
+plain curl fetch.
+
+yt-dlp is the exception: video captures call the host's `yt-dlp`, since
+YouTube breaks extraction faster than a pin here would be bumped. On Ben's
+hosts that is the nightly, wrapped with the proof-of-origin token plugin, in
+dotfiles `hosts/common/yt-dlp-nightly.nix`; a fix there is a bump and a
+rebuild, with nothing to reinstall here.
 
 `capture` is the only installed command. The pipeline's helper scripts ship
 inside the package and are invoked from it, not from your PATH:
