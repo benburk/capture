@@ -58,6 +58,29 @@ archive.today snapshot. Three findings:
 This path depends on archive.today continuing to serve plain clients.
 If that stops, the fallback is a stealth browser with real cookies.
 
+It stopped by 2026-11. archive.today now serves curl, chromium, and
+pandoc alike a reCAPTCHA ("One more step"), which `capture` used to
+archive as content. The fix is a person: solve the captcha once in a
+real Chrome started with `--remote-debugging-port`, then save each
+snapshot with SingleFile's injected script over CDP and ingest the file
+(`capture ./saved.html`). Three findings:
+
+1. **SingleFile's CLI cannot use that browser.** Pointed at it with
+   `--browser-server`, it opens an incognito context, which has none of
+   the captcha cookie, and closes the whole browser when it finishes.
+   Injecting `lib/single-file.js` and friends into the open tab and
+   calling `singlefile.getPageData` works; puppeteer itself later hung
+   on connecting, so the working script talks raw CDP over `ws`.
+2. **The snapshot header is not the page.** It stamps the viewer's user
+   agent and public IP in a comment, carries `article:published_time`
+   and a `<time itemprop="pubdate">` for the archiving day, and cuts its
+   og and twitter titles at 80 characters with an ellipsis. A WSJ
+   column filed under 2023-08-19 with a truncated title until
+   `resolve_local_html` dropped all of it.
+3. **Pick the earliest snapshot.** A later WSJ snapshot of the AMP page
+   had no visible date at all; the 2022-11-11 one says "Updated Nov. 10,
+   2022". `--origin` files an AMP snapshot under the canonical URL.
+
 ## Lesser fights
 
 - **Substack**: now has its own resolver, see below. Paywalled posts

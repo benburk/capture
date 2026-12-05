@@ -1,6 +1,7 @@
 """Plain pages, archive.today snapshots, and path-identity platforms."""
 
 import re
+from pathlib import Path
 from urllib.parse import urlparse
 
 from capture.resolvers import base
@@ -40,6 +41,52 @@ def resolve_default(url: str) -> Resolution:
         html=html,
         archive=url if source != url else None,
         use_browser=source == url,
+    )
+
+
+def resolve_local_html(path: Path, origin: str | None = None) -> Resolution:
+    """Ingest a page the user saved with SingleFile from their own
+    browser, for pages that only a person gets through: archive.is
+    serves every automated client a captcha. The saved page names the
+    URL it came from; an archive.today snapshot's canonical link names
+    both the snapshot and the original, which becomes the identity
+    unless origin says otherwise."""
+    html = path.read_text()
+    archived = re.search(
+        r'rel="canonical" href="(https?://archive\.\w+/[^"/]+/(https?://[^"]+))"', html
+    )
+    saved = re.search(r"<!--\s*Page saved with SingleFile\s+url: (\S+)", html)
+    snapshot = archived.group(1) if archived else None
+    if snapshot:
+        # archive.today stamps each page it serves with the viewer's
+        # user agent and public IP address, which is no part of the page.
+        html = re.sub(
+            r"<!--\s*[0-9a-f]{32}\s[^<>]*?\d{1,3}(?:\.\d{1,3}){3}\s*-->",
+            "",
+            html,
+            count=1,
+        )
+        # Its header describes the snapshot, not the page: its dates are
+        # the archiving day (a WSJ snapshot filed under 2023-08-19) and
+        # its og/twitter titles are cut at 80 characters with an
+        # ellipsis. Drop them so the article's own date and title win.
+        html = re.sub(
+            r'<meta [^>]*itemprop="date(?:Created|Modified)"[^>]*>'
+            r'|<time itemprop="pubdate"[^>]*>'
+            r'|<meta property="(?:og|twitter|article):[^"]*"[^>]*>',
+            "",
+            html,
+        )
+    page = archived.group(2) if archived else saved.group(1) if saved else ""
+    source = origin or page
+    return Resolution(
+        source=source,
+        content=str(path),
+        domain=path_identity_domain(source) if source else "html",
+        html=html,
+        archive=snapshot,
+        use_browser=False,
+        browser_archive=True,
     )
 
 

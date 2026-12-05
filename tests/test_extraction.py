@@ -1665,3 +1665,53 @@ def test_rumble_source_from_url_forms():
     assert rumble_source("https://rumble.com/c/SNEAKO") is None
     # A wayback snapshot of a rumble page belongs to the wayback resolver.
     assert rumble_source("https://web.archive.org/web/2020/" + page) is None
+
+
+def test_local_html_from_archive_today_takes_the_original_identity(tmp_path):
+    # A Matt Levine column saved with SingleFile from archive.is in a real
+    # browser, since archive.today now captchas every automated client.
+    # Its header stamps the viewer's IP, dates the snapshot rather than
+    # the article (a WSJ snapshot filed under 2023-08-19), and cuts its
+    # og:title at 80 characters.
+    from capture.resolvers.default import resolve_local_html
+
+    page = tmp_path / "saved.html"
+    page.write_text(
+        '<html><head><meta charset="utf-8"><!--  3aa51a2bed44a5825bfa952991e7e83e\n'
+        "  Mozilla/5.0 (X11; Linux x86_64)\n  203.0.113.7\n-->"
+        '<meta property="og:title" content="FTX Tapped Into Customer Accounts to Fund …">'
+        '<meta property="article:published_time" content="2023-08-19T05:01:12Z"'
+        ' itemprop="dateCreated">'
+        '<link rel="canonical" href="https://archive.is/2022.11.11-055332/'
+        'https://www.wsj.com/articles/ftx-tapped-11668093732">'
+        "<title>FTX Tapped Into Customer Accounts - WSJ</title></head><body>"
+        '<time itemprop="pubdate" datetime="2022-11-11T05:53:32Z">11 Nov 2022</time>'
+        "<h1>FTX Tapped Into Customer Accounts</h1><p>Updated Nov. 10, 2022</p>"
+        "</body></html>"
+    )
+    resolution = resolve_local_html(page)
+    assert resolution.source == "https://www.wsj.com/articles/ftx-tapped-11668093732"
+    assert resolution.archive == (
+        "https://archive.is/2022.11.11-055332/"
+        "https://www.wsj.com/articles/ftx-tapped-11668093732"
+    )
+    assert resolution.browser_archive and not resolution.use_browser
+    assert "203.0.113.7" not in resolution.html
+    assert published_date(resolution.source, resolution.html) == "2022-11-10"
+    assert page_title(resolution.html, "wsj.com", resolution.source) == (
+        "FTX Tapped Into Customer Accounts"
+    )
+
+
+def test_local_html_origin_overrides_the_snapshot_identity(tmp_path):
+    # The archived WSJ page was its AMP edition; --origin files it under
+    # the canonical article URL instead.
+    from capture.resolvers.default import resolve_local_html
+
+    page = tmp_path / "saved.html"
+    page.write_text(
+        '<link rel="canonical" href="https://archive.is/2022.11.11-055332/'
+        'https://www.wsj.com/amp/articles/x-11668093732">'
+    )
+    resolution = resolve_local_html(page, "https://www.wsj.com/articles/x-11668093732")
+    assert resolution.source == "https://www.wsj.com/articles/x-11668093732"

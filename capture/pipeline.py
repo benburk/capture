@@ -60,7 +60,11 @@ def capture(
     write_frontmatter: bool = True,
 ) -> Path | None:
     target = Path(url)
-    if target.is_file():
+    if target.is_file() and target.suffix.lower() in {".html", ".htm"}:
+        from capture.resolvers.default import resolve_local_html
+
+        resolution = resolve_local_html(target, origin)
+    elif target.is_file():
         from capture.resolvers.pdf import resolve_local_pdf
 
         resolution = resolve_local_pdf(target, origin)
@@ -84,7 +88,7 @@ def capture(
     # Whether the .html is a plain fetch rather than a browser archive:
     # true for archive.today, which the resolvers deliberately curl, and
     # for every path below that falls back to the raw document.
-    degraded = True
+    degraded = not resolution.browser_archive
     if resolution.use_browser and resolution.save_html:
         with tempfile.TemporaryDirectory() as tmp:
             candidate = Path(tmp) / "capture.html"
